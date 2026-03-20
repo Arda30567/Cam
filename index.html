@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geliştirici Usulü Ramazan</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- MediaPipe Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&display=swap');
+        
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0f172a; /* Slate 900 */
+            color: white;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .code-font {
+            font-family: 'Fira Code', monospace;
+        }
+
+        /* Canvases are scaled negatively on X to act as a mirror.
+           object-fit: cover ensures it fills the screen like a modern app without distortion.
+        */
+        .canvas-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            transform: scaleX(-1); 
+        }
+
+        /* Glitch/Glow animation for the title */
+        .glow-text {
+            text-shadow: 0 0 10px rgba(250, 204, 21, 0.8), 0 0 20px rgba(250, 204, 21, 0.5);
+        }
+
+        /* Custom scrollbar for aesthetic */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="w-screen h-screen relative flex items-center justify-center">
+
+    <!-- Loading Screen -->
+    <div id="loader" class="absolute z-50 inset-0 bg-slate-900 flex flex-col items-center justify-center bg-opacity-95 transition-opacity duration-500">
+        <div class="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-yellow-400 mb-6"></div>
+        <h2 class="text-2xl font-semibold text-yellow-400 glow-text mb-2">Model Yükleniyor...</h2>
+        <p class="text-slate-300 text-center max-w-md code-font text-sm">
+            > Lütfen tarayıcının sol üst köşesinden kamera izni verin.<br>
+            > Yapay zeka modeli ilk açılışta birkaç saniye sürebilir.
+        </p>
+    </div>
+
+    <!-- Hidden Video Element (used as source for MediaPipe) -->
+    <video id="input_video" class="hidden" autoplay playsinline></video>
+
+    <!-- Canvas for Camera Feed & Hand Skeleton -->
+    <canvas id="output_canvas" class="canvas-layer z-10"></canvas>
+    
+    <!-- Canvas for Drawing the Glowing Text -->
+    <canvas id="drawing_canvas" class="canvas-layer z-20"></canvas>
+
+    <!-- UI Overlay -->
+    <div class="absolute inset-0 z-30 pointer-events-none flex flex-col justify-between p-6">
+        
+        <!-- Top Bar: Decorative Code Snippet -->
+        <div class="bg-slate-800/80 backdrop-blur-sm border border-slate-700 p-4 rounded-xl w-full max-w-md shadow-2xl">
+            <div class="flex items-center gap-2 mb-3">
+                <div class="w-3 h-3 rounded-full bg-red-500"></div>
+                <div class="w-3 h-3 rounded-full bg-yellow-500"></div>
+                <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                <span class="ml-2 text-xs text-slate-400 code-font">ramadan_wishes.js</span>
+            </div>
+            <pre class="code-font text-xs text-yellow-300 leading-relaxed overflow-hidden">
+<span class="text-pink-400">import</span> { AI, Camera } <span class="text-pink-400">from</span> <span class="text-green-300">'@developer/magic'</span>;
+
+<span class="text-blue-400">const</span> <span class="text-yellow-200">sendWishes</span> = <span class="text-blue-400">async</span> () => {
+    <span class="text-blue-400">let</span> message = <span class="text-green-300">"Ramadan Kareem 🌙"</span>;
+    <span class="text-slate-400">// İşaret parmağını kaldırarak havaya yaz</span>
+    <span class="text-pink-400">await</span> AI.trackHand().drawGlow(message);
+};
+            </pre>
+        </div>
+
+        <!-- Bottom Controls -->
+        <div class="flex flex-col sm:flex-row items-end justify-between w-full gap-4 pointer-events-auto">
+            <div class="bg-slate-800/80 backdrop-blur-md px-6 py-4 rounded-xl border border-slate-700 shadow-xl">
+                <h3 class="text-lg font-medium text-white mb-1 flex items-center gap-2">
+                    Nasıl Çizilir? ✍️
+                </h3>
+                <p class="text-sm text-slate-300">
+                    Sadece <b>İşaret Parmağınızı</b> yukarı kaldırarak ekrana yazın.<br>
+                    Diğer parmaklarınız kapalı olmalıdır.
+                </p>
+            </div>
+
+            <button onclick="clearCanvas()" class="group relative px-6 py-3 font-semibold text-slate-900 bg-yellow-400 rounded-xl hover:bg-yellow-300 transition-all shadow-[0_0_15px_rgba(250,204,21,0.5)] hover:shadow-[0_0_25px_rgba(250,204,21,0.8)] active:scale-95 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                Ekranı Temizle
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('input_video');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        
+        const drawingCanvas = document.getElementById('drawing_canvas');
+        const drawingCtx = drawingCanvas.getContext('2d');
+
+        let isInitialized = false;
+        let isDrawing = false;
+        let lastX = 0;
+        let lastY = 0;
+
+        // Clear only the drawing layer
+        window.clearCanvas = () => {
+            if (isInitialized) {
+                drawingCtx.clearRect(0, 0, drawingCanvas.width, drawingCanvas.height);
+            }
+        };
+
+        // Main processing loop called by MediaPipe on every frame
+        function onResults(results) {
+            // Setup canvas dimensions to match video exactly once it loads
+            if (!isInitialized) {
+                canvasElement.width = results.image.width;
+                canvasElement.height = results.image.height;
+                drawingCanvas.width = results.image.width;
+                drawingCanvas.height = results.image.height;
+                isInitialized = true;
+                
+                // Hide loader
+                const loader = document.getElementById('loader');
+                loader.style.opacity = '0';
+                setTimeout(() => loader.style.display = 'none', 500);
+            }
+
+            // 1. Draw the Video frame
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            // 2. Draw Hand Landmarks & Track Drawing
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0]; // Track first hand found
+
+                // Draw Developer Style Skeleton Overlay
+                drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: 'rgba(255, 255, 255, 0.5)', lineWidth: 2});
+                drawLandmarks(canvasCtx, landmarks, {color: '#facc15', lineWidth: 1, radius: 3});
+
+                // Gesture Detection: 
+                // Index finger tip (8) must be higher than its knuckle (6) -> UP
+                // Middle finger tip (12) must be lower than its knuckle (10) -> DOWN
+                const isIndexUp = landmarks[8].y < landmarks[6].y;
+                const isMiddleDown = landmarks[12].y > landmarks[10].y;
+
+                if (isIndexUp && isMiddleDown) {
+                    // Convert normalized coordinates (0-1) to pixel coordinates
+                    const currentX = landmarks[8].x * drawingCanvas.width;
+                    const currentY = landmarks[8].y * drawingCanvas.height;
+
+                    if (isDrawing) {
+                        drawingCtx.beginPath();
+                        drawingCtx.moveTo(lastX, lastY);
+                        drawingCtx.lineTo(currentX, currentY);
+                        
+                        // Glow & Brush Styling
+                        drawingCtx.shadowBlur = 20;
+                        drawingCtx.shadowColor = "#facc15"; // Yellow glow
+                        drawingCtx.strokeStyle = "#fef08a"; // Lighter yellow core
+                        drawingCtx.lineWidth = 8;
+                        drawingCtx.lineCap = "round";
+                        drawingCtx.lineJoin = "round";
+                        
+                        drawingCtx.stroke();
+                    }
+
+                    lastX = currentX;
+                    lastY = currentY;
+                    isDrawing = true;
+                } else {
+                    isDrawing = false;
+                }
+            } else {
+                isDrawing = false;
+            }
+            canvasCtx.restore();
+        }
+
+        // Initialize MediaPipe Hands
+        const hands = new Hands({locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+        }});
+        
+        hands.setOptions({
+            maxNumHands: 1, // Track 1 hand for better performance
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.7
+        });
+        hands.onResults(onResults);
+
+        // Initialize Camera
+        const camera = new Camera(videoElement, {
+            onFrame: async () => {
+                await hands.send({image: videoElement});
+            },
+            width: 1280,
+            height: 720
+        });
+
+        // Start everything
+        camera.start().catch(err => {
+            console.error(err);
+            const loaderTitle = document.querySelector('#loader h2');
+            loaderTitle.textContent = "Kamera Bulunamadı veya İzin Verilmedi!";
+            loaderTitle.classList.replace('text-yellow-400', 'text-red-500');
+            document.querySelector('#loader p').innerHTML = "Lütfen tarayıcınızın kamera ayarlarına izin verip sayfayı yenileyin.";
+        });
+    </script>
+</body>
+</html>
+
